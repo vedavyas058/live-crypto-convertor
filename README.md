@@ -4,7 +4,11 @@ Search up to 5,000 cryptocurrencies and convert an amount to INR, USD, EUR, GBP,
 
 ## Deploy on Vercel
 
-1. [Import the existing GitHub repository](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2Fvedavyas058%2Flive-crypto-convertor) and choose the main branch.
+The Vercel setup is on the `vercel-deploy` branch. To deploy it directly with the Vercel CLI, check out that branch, sign in, and run `vercel --prod` from the repository root. Confirm the intended account and project when prompted.
+
+For automatic deployments from GitHub, use the branch containing `vercel.json` as the production branch.
+
+1. [Import the existing GitHub repository](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2Fvedavyas058%2Flive-crypto-convertor). If the import uses `main`, make sure the deployment changes have been merged there first.
 2. Keep the **Root Directory** at the repository root (`./`). Leave build settings at their defaults so Vercel reads `vercel.json`.
 3. Select **Deploy**. Open the site and verify that the coin list and conversion load. You can check a single quote at `/api/price?ids=bitcoin&convert=INR`.
 
