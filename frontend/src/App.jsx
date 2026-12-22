@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import './styles.css';
 
-// Conversion rates (INR -> fiat)
-const INR_CONVERT = {
-  usd: 1 / 83,
-  eur: 1 / 90,
-  gbp: 1 / 105,
-  aed: 1 / 22.6,
-  aud: 1 / 56,
-  inr: 1
-};
+const formatPrice = value => value.toLocaleString(undefined, { maximumSignificantDigits: 10 });
+
+async function getJSON(path, signal) {
+  const response = await fetch(path, { signal });
+  if (!response.ok) {
+    throw new Error(response.status === 429
+      ? "Market data rate limit reached. Try again in a minute."
+      : "Market data is temporarily unavailable.");
+  }
+  return response.json();
+}
 
 const FIAT_LABEL = {
   usd: "USD",
@@ -31,63 +33,54 @@ export default function App() {
   const [selectedCoinDetails, setSelectedCoinDetails] = useState(null);
   const [dark, setDark] = useState(false);
 
-  // ✅ Load coin list (ONLY INR to avoid CoinMarketCap error)
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  // Keep the coin list in INR while the selected quote uses the requested fiat.
   useEffect(() => {
-    fetch("/api/coins?limit=5000&convert=INR")
-      .then(r => r.json())
+    if (coins.length) return;
+    const controller = new AbortController();
+    setError("");
+    getJSON("/api/coins?limit=5000&convert=INR", controller.signal)
       .then(data => {
-        if (Array.isArray(data)) {
-          setCoins(data);
-          if (data.length > 0) setFromCoin(data[0].id);
-        } else {
-          console.error("Coins API Error:", data);
-          setCoins([]);
-        }
+        if (!Array.isArray(data) || !data.length) throw new Error("No coins available.");
+        setCoins(data);
+        setFromCoin(data[0].id);
       })
       .catch(err => {
-        console.error("Coins fetch failed:", err);
-        setCoins([]);
+        if (!controller.signal.aborted) setError(err.message);
       });
-  }, []);
+    return () => controller.abort();
+  }, [coins.length, retry]);
 
-  // ✅ Load price for selected coin (ONLY INR)
   useEffect(() => {
-    if (fromCoin) loadPrice(fromCoin);
-  }, [fromCoin]);
-
-  const loadPrice = async (coinId) => {
+    if (!fromCoin) return;
+    const controller = new AbortController();
+    setResult(null);
+    setSelectedCoinDetails(null);
     setLoading(true);
-    try {
-      const r = await fetch(`/api/price?ids=${coinId}&convert=INR`);
-      const json = await r.json();
+    setError("");
+    const params = new URLSearchParams({ ids: fromCoin, convert: FIAT_LABEL[toFiat] });
+    getJSON('/api/price?' + params, controller.signal)
+      .then(data => {
+        if (!Number.isFinite(data[fromCoin]?.prices?.[toFiat])) {
+          throw new Error("Price unavailable for this currency.");
+        }
+        if (!controller.signal.aborted) setSelectedCoinDetails(data[fromCoin]);
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) setError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [fromCoin, toFiat, retry]);
 
-      if (json && json[coinId]) {
-        setSelectedCoinDetails(json[coinId]);
-      } else {
-        setSelectedCoinDetails(null);
-      }
-    } catch (e) {
-      console.error("Price fetch error:", e);
-      setSelectedCoinDetails(null);
-    }
-    setLoading(false);
-  };
-
-  // ✅ Convert using INR price from backend
+  const price = selectedCoinDetails?.id === fromCoin ? selectedCoinDetails?.prices?.[toFiat] : null;
+  const validAmount = amount !== "" && Number(amount) >= 0 && Number.isFinite(price * Number(amount));
   const convert = () => {
-    if (!selectedCoinDetails?.prices) {
-      setResult("Price not available");
-      return;
-    }
-
-    const priceInINR = selectedCoinDetails.prices.inr;
-    if (!priceInINR) {
-      setResult("Not available");
-      return;
-    }
-
-    const converted = Number(priceInINR) * Number(amount) * INR_CONVERT[toFiat];
-    setResult(converted.toLocaleString());
+    if (Number.isFinite(price) && validAmount) setResult(formatPrice(price * Number(amount)));
   };
 
   const filtered = Array.isArray(coins)
@@ -115,6 +108,7 @@ export default function App() {
 
       <main className="grid">
         <aside className="card left">
+          {!coins.length && !error && <p role="status">Loading coins…</p>}
           <h3>Coins</h3>
           <input placeholder="Search coin" value={searchQ} onChange={e => setSearchQ(e.target.value)} />
 
@@ -122,7 +116,7 @@ export default function App() {
             {filtered.slice(0, 200).map(c => (
               <div key={c.id} className="coin-item" onClick={() => setFromCoin(c.id)}>
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <img src={c.image} width="28" height="28" />
+                  <img loading="lazy" alt="" src={c.image} width="28" height="28" />
                   <div>
                     <div className="name">{c.name}</div>
                     <div className="small-muted">{c.symbol.toUpperCase()}</div>
@@ -131,7 +125,7 @@ export default function App() {
 
                 <div style={{ textAlign: "right" }}>
                   <div className="small-muted">
-                    ₹{Number(c.current_price.inr || 0).toLocaleString()}
+                    {c.current_price.inr == null ? "—" : "₹" + formatPrice(c.current_price.inr)}
                   </div>
                   <button className="btn small">Use</button>
                 </div>
@@ -142,6 +136,9 @@ export default function App() {
 
         <section className="card right">
           <h2>Convert</h2>
+          {error && <p role="alert">{error}{" "}
+            <button className="btn small" onClick={() => setRetry(v => v + 1)}>Retry</button>
+          </p>}
 
           <div className="converter">
             <div style={{ flex: 1 }}>
@@ -170,11 +167,11 @@ export default function App() {
 
           <div style={{ marginTop: 12 }}>
             <label>Amount</label>
-            <input type="number" value={amount} onChange={e => setAmount(e.target.value)} />
+            <input type="number" min="0" step="any" value={amount} onChange={e => { setAmount(e.target.value); setResult(null); }} />
           </div>
 
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={convert}>Convert</button>
+            <button className="btn" disabled={loading || !Number.isFinite(price) || !validAmount} onClick={convert}>Convert</button>
             <button className="btn secondary" onClick={() => { setAmount(1); setResult(null); }}>
               Reset
             </button>
@@ -182,28 +179,21 @@ export default function App() {
 
           <div style={{ marginTop: 18 }}>
             <div className="section-title">Result</div>
-            <div className="big">
+            <div className="big" aria-live="polite">
               {loading ? "Loading..." : result ? `${FIAT_LABEL[toFiat]} ${result}` : "—"}
             </div>
           </div>
 
           <div style={{ marginTop: 20 }}>
-            {selectedCoinDetails && (
-              <div style={{ display: "flex", gap: 10 }}>
-                <strong>{selectedCoinDetails.id.toUpperCase()}</strong>
-                <div>
-                  {FIAT_LABEL[toFiat]}{" "}
-                  {selectedCoinDetails.prices.inr
-                    ? (
-                        selectedCoinDetails.prices.inr * INR_CONVERT[toFiat]
-                      ).toLocaleString()
-                    : "—"}
-                </div>
-                <div>
-                  {selectedCoinDetails.change24h?.toFixed(2)}%
-                </div>
+            {Number.isFinite(price) && (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <strong>{selectedCoinDetails.symbol}</strong>
+                <span>{FIAT_LABEL[toFiat]} {formatPrice(price)}</span>
+                {selectedCoinDetails.change24h != null &&
+                  <span>{selectedCoinDetails.change24h.toFixed(2)}% (24h)</span>}
               </div>
             )}
+            <p className="footer-note">Market data from <a href="https://coinmarketcap.com/" target="_blank" rel="noreferrer">CoinMarketCap</a></p>
           </div>
         </section>
       </main>

@@ -23,3 +23,10 @@ input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ee;
 .app-wrap.dark .card{background:#07102a;color:#e6eefc}
 .app-wrap.dark input, .app-wrap.dark select{background:#07102a;color:#e6eefc;border:1px solid #0b1630}
 @media(max-width:900px){.grid{grid-template-columns:1fr}}
+.converter > div:first-child {min-width:0}
+.btn:disabled{cursor:default;opacity:.55}
+.footer-note a{color:inherit}
+.coin-item .name,.big{overflow-wrap:anywhere}
+.app-wrap.dark .small-muted,.app-wrap.dark .footer-note{color:#aeb9d2}
+.app-wrap.dark .coin-item:hover{background:#111e3b}
+@media(max-width:900px){.right{grid-row:1}.grid{grid-template-columns:minmax(0,1fr)}.converter{align-items:stretch;flex-wrap:wrap}.converter>div{min-width:130px!important}}
