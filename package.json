@@ -1,0 +1,9 @@
+{
+  "name": "live-crypto-convertor",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm ci --prefix backend --omit=dev && npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "test": "node --test backend/market.test.js"
+  }
+}

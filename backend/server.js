@@ -5,7 +5,8 @@ const market = require('./market');
 
 const app = express();
 app.use(cors());
-app.get('/', (_req, res) => res.json({ status: 'ok' }));
+app.use(express.static(require('node:path').join(__dirname, '../frontend/dist')));
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.get('/api/coins', market.coins);
 app.get('/api/price', market.price);
 
